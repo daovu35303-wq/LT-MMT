@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NetGuard Transfer (NGTP v1.0) — Truyền tải & Kiểm định Toàn vẹn Dữ liệu</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">NG</div>
+        <div>
+          <h1>NetGuard Transfer <span class="proto-tag">NGTP v1.0</span></h1>
+          <p class="subtitle">Hệ thống Truyền tải TCP Binary Socket &amp; Kiểm định Toàn vẹn Đa tầng</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist">
+        <button class="tab-btn active" data-tab="transfer">Truyền tải &amp; Giám sát</button>
+        <button class="tab-btn" data-tab="audit">Lịch sử &amp; Kiểm định hậu kỳ</button>
+        <button class="tab-btn" data-tab="spec">Đặc tả Giao thức (24B Header)</button>
+      </nav>
+
+      <div class="status-pills">
+        <div class="pill" id="tcp-status-pill" title="Trạng thái Raw TCP Socket Server">
+          <span class="dot dot-ok"></span>
+          <span id="tcp-status-text">TCP :9000</span>
+        </div>
+        <div class="pill" id="sse-status-pill" title="Kết nối Telemetry thời gian thực">
+          <span class="dot dot-ok"></span>
+          <span id="sse-status-text">LIVE</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- TAB 1: LIVE TRANSFER -->
+    <main class="tab-panel active" id="tab-transfer">
+      <div class="workspace-grid">
+        <!-- LEFT COLUMN: CONTROLS -->
+        <section class="panel controls-panel">
+          <div class="panel-header">
+            <h2>1. Dữ liệu &amp; Cấu hình TCP Client</h2>
+            <span class="badge-muted" id="lan-ip-badge">LAN: 127.0.0.1</span>
+          </div>
+
+          <!-- Quick Demo Presets -->
+          <div class="preset-bar">
+            <span class="preset-label">Kịch bản Demo nhanh:</span>
+            <div class="preset-buttons">
+              <button class="btn-chip" data-preset="clean">Truyền sạch</button>
+              <button class="btn-chip" data-preset="arq">Nhiễu 20% (ARQ)</button>
+              <button class="btn-chip" data-preset="e2e">Lỗi SHA-256</button>
+              <button class="btn-chip" data-preset="hmac">Xác thực HMAC</button>
+            </div>
+          </div>
+
+          <!-- Source Selection -->
+          <div class="field-group">
+            <label class="field-label">Nguồn dữ liệu</label>
+            <div class="source-toggle">
+              <button class="seg-btn active" id="mode-sample-btn" type="button">File mẫu thử nghiệm</button>
+              <button class="seg-btn" id="mode-upload-btn" type="button">Chọn file thật từ máy</button>
+            </div>
+
+            <div id="sample-picker" class="source-box">
+              <div class="row-2">
+                <div>
+                  <label for="sample-size-select">Kích thước file mẫu</label>
+                  <select id="sample-size-select">
+                    <option value="256">256 KB (nhanh)</option>
+                    <option value="512" selected>512 KB (32 chunks @ 16KB — Khuyên dùng)</option>
+                    <option value="1024">1 MB (64 chunks @ 16KB)</option>
+                    <option value="2048">2 MB (32 chunks @ 64KB)</option>
+                    <option value="5120">5 MB (80 chunks @ 64KB)</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="chunk-size-select">Kích thước Chunk</label>
+                  <select id="chunk-size-select">
+                    <option value="8192">8 KB</option>
+                    <option value="16384" selected>16 KB</option>
+                    <option value="32768">32 KB</option>
+                    <option value="65536">64 KB (Chuẩn)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div id="upload-picker" class="source-box hidden">
+              <label class="dropzone" id="file-dropzone">
+                <input type="file" id="file-input" hidden />
+                <div class="dropzone-title" id="dropzone-text">Kéo thả file vào đây hoặc bấm để chọn (tối đa 50 MB)</div>
+                <div class="dropzone-sub" id="dropzone-meta">Hỗ trợ mọi định dạng: PDF, ZIP, ảnh, video, mã nguồn...</div>
+              </label>
+            </div>
+          </div>
+
+          <!-- TCP Target -->
+          <div class="field-group">
+            <label class="field-label">Đích kết nối Raw TCP Socket</label>
+            <div class="row-2">
+              <div>
+                <label for="target-host">Server Host / IP</label>
+                <input id="target-host" type="text" value="127.0.0.1" placeholder="127.0.0.1 hoặc IP LAN" />
+              </div>
+              <div>
+                <label for="target-port">Server TCP Port</label>
+                <input id="target-port" type="number" value="9000" min="1" max="65535" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Fault Injection Simulator -->
+          <div class="field-group fault-box">
+            <div class="field-label-row">
+              <label class="field-label">Bộ Mô phỏng Lỗi Đường truyền (Fault Simulator)</label>
+              <span class="tag-warn">Demo kiểm định</span>
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="corrupt-rate">Tỷ lệ lật bit ngẫu nhiên (Bit-Flip Rate)</label>
+                <strong id="corrupt-rate-val">0%</strong>
+              </div>
+              <input id="corrupt-rate" type="range" min="0" max="60" step="5" value="0" />
+              <small>Lật 1 bit trong payload sau khi tính CRC-32 để kiểm chứng Server phát hiện &amp; gửi CHUNK_NACK.</small>
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="latency-ms">Độ trễ giả lập mỗi Chunk (Latency)</label>
+                <strong id="latency-ms-val">20 ms</strong>
+              </div>
+              <input id="latency-ms" type="range" min="0" max="150" step="5" value="20" />
+            </div>
+
+            <div class="checkbox-list">
+              <label class="check-item">
+                <input type="checkbox" id="enable-resume" checked />
+                <span>Bật nối tiếp truyền dở (Resume Transfer)</span>
+              </label>
+              <label class="check-item">
+                <input type="checkbox" id="simulate-e2e-tamper" />
+                <span>Giả lập sửa đổi file cuối (Demo lỗi tầng 2 SHA-256)</span>
+              </label>
+              <label class="check-item">
+                <input type="checkbox" id="corrupt-on-retry" />
+                <span>Cũng tiêm lỗi khi Retry (Test vượt ngưỡng Max Retries)</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Layer 3 HMAC -->
+          <div class="field-group">
+            <div class="field-label-row">
+              <label class="field-label">Xác thực nguồn gốc HMAC-SHA256 (Tầng 3 — Tùy chọn)</label>
+              <span class="badge-muted" id="server-hmac-badge">Server HMAC: OFF</span>
+            </div>
+            <div class="hmac-row">
+              <input id="client-hmac-key" type="text" placeholder="Để trống nếu không dùng, hoặc nhập khóa bí mật..." />
+              <button class="btn-secondary" id="sync-hmac-btn" type="button" title="Đặt cùng khóa bí mật này lên TCP Server">Đồng bộ Server</button>
+            </div>
+            <small class="hint">Mẹo Demo: Đồng bộ khóa để kiểm chứng VERIFIED, sau đó đổi 1 ký tự ở ô Client để thấy Server từ chối giả mạo!</small>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="action-bar">
+            <button class="btn-primary" id="start-transfer-btn" type="button">Bắt đầu truyền TCP</button>
+            <button class="btn-outline" id="interrupt-resume-btn" type="button" title="Truyền 50% rồi ngắt kết nối TCP để thử Resume ở lần bấm tiếp theo">Ngắt giữa chừng (50%)</button>
+          </div>
+        </section>
+
+        <!-- RIGHT COLUMN: LIVE TELEMETRY & VERIFICATION -->
+        <section class="telemetry-col">
+          <!-- KPI Strip -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span class="kpi-label">Tiến độ Chunk</span>
+              <div class="kpi-value" id="kpi-progress">0 / 0</div>
+              <div class="progress-track"><div class="progress-fill" id="progress-bar"></div></div>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Lỗi phát hiện / ARQ Retry</span>
+              <div class="kpi-value" id="kpi-nacks">0</div>
+              <span class="kpi-sub" id="kpi-resumed">Resume bỏ qua: 0</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Tốc độ &amp; RTT</span>
+              <div class="kpi-value" id="kpi-speed">0.00 MB/s</div>
+              <span class="kpi-sub" id="kpi-rtt">RTT TB: — ms</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Kết quả Kiểm định</span>
+              <div class="kpi-value status-idle" id="kpi-verdict">SẴN SÀNG</div>
+              <span class="kpi-sub" id="kpi-session">Phiên: —</span>
+            </div>
+          </div>
+
+          <!-- Live Chunk Integrity Matrix -->
+          <div class="panel">
+            <div class="panel-header">
+              <h2>2. Bản đồ Toàn vẹn Từng Chunk (Layer 1 — CRC-32 &amp; ARQ)</h2>
+              <div class="legend">
+                <span><i class="swatch st-pending"></i>Chờ</span>
+                <span><i class="swatch st-sending"></i>Gửi</span>
+                <span><i class="swatch st-corrupt"></i>Lỗi CRC</span>
+                <span><i class="swatch st-retry"></i>ARQ Retry</span>
+                <span><i class="swatch st-verified"></i>ACK Hợp lệ</span>
+                <span><i class="swatch st-resumed"></i>Resume</span>
+              </div>
+            </div>
+            <div class="chunk-matrix" id="chunk-matrix">
+              <div class="empty-state">Nhấn <strong>Bắt đầu truyền TCP</strong> để quan sát từng gói tin NGTP chảy qua mạng theo thời gian thực.</div>
+            </div>
+          </div>
+
+          <!-- Multi-Layer Verification Report -->
+          <div class="panel">
+            <div class="panel-header">
+              <h2>3. Báo cáo Kiểm định Toàn vẹn Đầu-Cuối (Layer 2 SHA-256 &amp; Layer 3 HMAC)</h2>
+              <span class="badge-muted" id="report-badge">Chưa có phiên hoàn tất</span>
+            </div>
+            <div class="verify-grid" id="verify-report">
+              <div class="verify-row">
+                <span class="verify-key">Client SHA-256 (Nguồn)</span>
+                <code class="hash-code" id="rep-client-sha">—</code>
+              </div>
+              <div class="verify-row">
+                <span class="verify-key">Server SHA-256 (Đích)</span>
+                <code class="hash-code" id="rep-server-sha">—</code>
+              </div>
+              <div class="verify-row">
+                <span class="verify-key">Đối chiếu SHA-256 / Size</span>
+                <span id="rep-sha-match">—</span>
+              </div>
+              <div class="verify-row">
+                <span class="verify-key">Server MD5 / File CRC-32</span>
+                <code class="hash-code" id="rep-md5-crc">—</code>
+              </div>
+              <div class="verify-row">
+                <span class="verify-key">Xác thực HMAC-SHA256</span>
+                <span id="rep-hmac-status">—</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live Packet Inspector -->
+          <div class="panel">
+            <div class="panel-header">
+              <h2>4. Bộ Giám sát Gói tin NGTP Thời gian thực (Packet Inspector)</h2>
+              <button class="btn-chip" id="clear-log-btn" type="button">Xóa log</button>
+            </div>
+            <div class="packet-table-wrap">
+              <table class="packet-table">
+                <thead>
+                  <tr>
+                    <th>Thời gian</th>
+                    <th>Chiều</th>
+                    <th>Khung tin</th>
+                    <th>Seq</th>
+                    <th>Bytes</th>
+                    <th>Header CRC-32</th>
+                    <th>Chi tiết</th>
+                  </tr>
+                </thead>
+                <tbody id="packet-log-body">
+                  <tr>
+                    <td colspan="7" class="empty-cell">Đang chờ lưu lượng TCP trên giao thức NGTP...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- TAB 2: AUDIT & RE-VERIFY -->
+    <main class="tab-panel" id="tab-audit">
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Lịch sử Truyền tải &amp; Kiểm định Toàn vẹn trên Đĩa (Post-Transfer Audit)</h2>
+            <p class="subtitle">Bạn có thể bấm <strong>Phá hoại 1 bit</strong> trên file đã lưu tại Server, sau đó bấm <strong>Kiểm định lại</strong> để thấy SHA-256 lập tức phát hiện thay đổi (Hiệu ứng thác đổ).</p>
+          </div>
+          <button class="btn-secondary" id="refresh-history-btn" type="button">Làm mới</button>
+        </div>
+
+        <div id="reverify-banner" class="reverify-banner hidden"></div>
+
+        <div class="audit-table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>Mã phiên</th>
+                <th>Tên file</th>
+                <th>Kích thước</th>
+                <th>ARQ NACK</th>
+                <th>SHA-256 (Rút gọn)</th>
+                <th>HMAC</th>
+                <th>Trạng thái</th>
+                <th>Thao tác kiểm định</th>
+              </tr>
+            </thead>
+            <tbody id="audit-table-body">
+              <tr><td colspan="8" class="empty-cell">Chưa có lịch sử truyền tải nào.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- TAB 3: PROTOCOL SPECIFICATION -->
+    <main class="tab-panel" id="tab-spec">
+      <div class="spec-grid">
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Cấu trúc Khung tin Nhị phân NGTP v1.0 (24-Byte Fixed Header)</h2>
+            <span class="proto-tag">Big-Endian (!4sBBHIIII)</span>
+          </div>
+          <p class="spec-intro">
+            TCP là giao thức truyền luồng byte (byte-stream) không phân ranh giới gói tin. NGTP giải quyết vấn đề <em>TCP Stream Framing</em> bằng header nhị phân cố định 24 byte (căn lề 32-bit, Network Byte Order) đi trước payload có độ dài biến thiên, đọc chính xác từng byte qua hàm <code>recv_exact(sock, n)</code>.
+          </p>
+
+          <div class="wire-diagram">
+            <div class="wire-row wire-bits">
+              <span>0</span><span>8</span><span>16</span><span>24</span><span>31</span>
+            </div>
+            <div class="wire-row">
+              <div class="wire-cell w-32 accent">Magic: "NGTP" (4 bytes)</div>
+            </div>
+            <div class="wire-row">
+              <div class="wire-cell w-8">Version (1B)</div>
+              <div class="wire-cell w-8">MsgType (1B)</div>
+              <div class="wire-cell w-16">Flags Bitmask (2 bytes)</div>
+            </div>
+            <div class="wire-row">
+              <div class="wire-cell w-32">Session ID (uint32 — 4 bytes)</div>
+            </div>
+            <div class="wire-row">
+              <div class="wire-cell w-32">Sequence Number / Chunk Index (uint32 — 4 bytes)</div>
+            </div>
+            <div class="wire-row">
+              <div class="wire-cell w-32">Payload Length (uint32 — 4 bytes)</div>
+            </div>
+            <div class="wire-row">
+              <div class="wire-cell w-32 warn">Payload CRC-32 Checksum — IEEE 802.3 (uint32 — 4 bytes)</div>
+            </div>
+            <div class="wire-row">
+              <div class="wire-cell w-32 payload">Variable-Length Payload (0 .. 16 MiB — JSON metadata hoặc Raw Chunk Bytes)</div>
+            </div>
+          </div>
+
+          <h3 class="spec-h3">Bảng mã loại bản tin (MsgType)</h3>
+          <table class="spec-table">
+            <thead>
+              <tr><th>Mã Hex</th><th>Tên</th><th>Chiều</th><th>Chức năng</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>0x01</code></td><td>HELLO</td><td>C → S</td><td>Khởi tạo phiên: tên file, kích thước, chunk_size, SHA-256, MD5, HMAC</td></tr>
+              <tr><td><code>0x02</code></td><td>HELLO_ACK</td><td>S → C</td><td>Cấp Session ID &amp; danh sách chunk đã có (hỗ trợ Resume)</td></tr>
+              <tr><td><code>0x03</code></td><td>CHUNK_DATA</td><td>C → S</td><td>Gửi dữ liệu nhị phân của chunk thứ <code>seq_num</code> kèm CRC-32</td></tr>
+              <tr><td><code>0x04</code></td><td>CHUNK_ACK</td><td>S → C</td><td>Xác nhận chunk hợp lệ (CRC-32 khớp) và đã lưu an toàn</td></tr>
+              <tr><td><code>0x05</code></td><td>CHUNK_NACK</td><td>S → C</td><td>Phát hiện lỗi toàn vẹn chunk -> yêu cầu Client ARQ phát lại</td></tr>
+              <tr><td><code>0x06</code></td><td>FINISH</td><td>C → S</td><td>Báo hoàn tất truyền các chunk, kích hoạt kiểm định toàn file</td></tr>
+              <tr><td><code>0x07</code></td><td>VERIFY_RESULT</td><td>S → C</td><td>Trả báo cáo kiểm định cuối (SHA-256, MD5, HMAC-SHA256)</td></tr>
+              <tr><td><code>0x08</code></td><td>ERROR</td><td>Hai chiều</td><td>Thông báo lỗi giao thức hoặc vượt ngưỡng retry</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Kiến trúc Kiểm định Toàn vẹn 3 Tầng</h2>
+            <span class="tag-ok">Defense-in-Depth</span>
+          </div>
+          <div class="layer-cards">
+            <div class="layer-card">
+              <div class="layer-num">Tầng 1</div>
+              <div>
+                <h4>Kiểm định Từng Gói tin (CRC-32 + Stop-and-Wait ARQ)</h4>
+                <p>Mỗi chunk dữ liệu được tính mã vòng <strong>CRC-32</strong> trước khi đóng khung. Server tính lại ngay khi nhận; nếu sai dù chỉ 1 bit, Server lập tức phát <code>CHUNK_NACK</code> để Client truyền lại đúng mảnh hỏng thay vì phải gửi lại toàn bộ tập tin.</p>
+              </div>
+            </div>
+            <div class="layer-card">
+              <div class="layer-num">Tầng 2</div>
+              <div>
+                <h4>Kiểm định Toàn vẹn Đầu-Cuối (SHA-256 + MD5)</h4>
+                <p>Khi tất cả các chunk đã ghép hoàn chỉnh trên đĩa, Server đọc lại toàn bộ file và băm bằng hàm mật mã <strong>SHA-256</strong> (kháng va chạm, 256-bit) đối chiếu từng ký tự với SHA-256 file nguồn. Ngăn chặn lỗi ghép chunk, lỗi ổ đĩa hoặc sửa đổi hậu kỳ.</p>
+              </div>
+            </div>
+            <div class="layer-card">
+              <div class="layer-num">Tầng 3</div>
+              <div>
+                <h4>Xác thực Nguồn gốc (HMAC-SHA256 — Tùy chọn)</h4>
+                <p>Hash thuần túy chỉ chống lỗi ngẫu nhiên; kẻ tấn công MITM có thể sửa cả file lẫn SHA-256. <strong>HMAC-SHA256</strong> với khóa bí mật chia sẻ trước ràng buộc <code>filename|file_size|sha256</code>, đảm bảo cả toàn vẹn lẫn tính xác thực nguồn gửi.</p>
+              </div>
+            </div>
+          </div>
+
+          <h3 class="spec-h3">Lưu đồ tuần tự (Sequence Flow)</h3>
+          <pre class="ascii-flow">Client (TCP Socket)                      Server (Multi-threaded TCP)
+  |                                                  |
+  |--- [0x01] HELLO (meta, SHA-256, HMAC, Resume) -->|
+  |<-- [0x02] HELLO_ACK (session_id, have_chunks) ---|
+  |                                                  |
+  |--- [0x03] CHUNK_DATA (seq=0, CRC32) ------------>| (Verify CRC32)
+  |<-- [0x04] CHUNK_ACK (seq=0) ---------------------| [OK -> Write offset]
+  |                                                  |
+  |--- [0x03] CHUNK_DATA (seq=1, 1-bit flipped!) --->| (CRC32 Mismatch!)
+  |<-- [0x05] CHUNK_NACK (expected != actual) -------| [Reject chunk]
+  |--- [0x03] CHUNK_DATA (seq=1, FLAG_RETRANSMIT) -->| (Verify CRC32 OK)
+  |<-- [0x04] CHUNK_ACK (seq=1) ---------------------| [Recovered!]
+  |                                                  |
+  |--- [0x06] FINISH ------------------------------->| (Stream SHA-256 + HMAC)
+  |<-- [0x07] VERIFY_RESULT (INTEGRITY_VERIFIED) ----| [Move to received/]</pre>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
